@@ -17,6 +17,7 @@ import { LogIn, LogOut, Coffee, Play, Download, ChevronDown, ChevronRight, Trash
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
 import { useCurrentUser, hasRole } from "@/hooks/use-current-user";
+import { usePermissions } from "@/hooks/use-permissions";
 import { format, startOfWeek, startOfMonth, endOfMonth, endOfWeek, startOfDay, endOfDay, addDays, differenceInMinutes } from "date-fns";
 import { sk } from "date-fns/locale";
 
@@ -423,7 +424,7 @@ function ManualEntryDialog({
   );
 }
 
-function SummarySection({ isAdmin, currentUserId }: { isAdmin: boolean; currentUserId: string }) {
+function SummarySection({ isAdmin, canEditOthers, currentUserId }: { isAdmin: boolean; canEditOthers: boolean; currentUserId: string }) {
   const qc = useQueryClient();
   const [range, setRange] = useState<Range>("week");
   const [customFrom, setCustomFrom] = useState("");
@@ -581,7 +582,7 @@ function SummarySection({ isAdmin, currentUserId }: { isAdmin: boolean; currentU
         <CardTitle className="text-base">Súhrn odpracovaných hodín</CardTitle>
         <div className="flex flex-wrap items-center gap-2">
           <ManualEntryDialog
-            isAdmin={isAdmin}
+            isAdmin={canEditOthers}
             currentUserId={currentUserId}
             profiles={profiles.data ?? []}
             helpers={helpersQ.data ?? []}
@@ -739,14 +740,16 @@ function SummarySection({ isAdmin, currentUserId }: { isAdmin: boolean; currentU
                                   <div>
                                     <Label className="text-[10px] text-muted-foreground">Príchod</Label>
                                     <ClockEdit className="w-full sm:w-[260px]" small initial={toLocal(a.clock_in)}
+                                      disabled={!canEditOthers && a.user_id !== currentUserId}
                                       onSave={(v) => v && saveTime.mutate({ id: a.id, field: "clock_in", value: v })} />
                                   </div>
                                   <div>
                                     <Label className="text-[10px] text-muted-foreground">Odchod</Label>
                                     <ClockEdit className="w-full sm:w-[260px]" small initial={toLocal(a.clock_out)}
+                                      disabled={!canEditOthers && a.user_id !== currentUserId}
                                       onSave={(v) => saveTime.mutate({ id: a.id, field: "clock_out", value: v })} />
                                   </div>
-                                  {isAdmin && (
+                                  {canEditOthers && (
                                     <AlertDialog>
                                       <AlertDialogTrigger asChild>
                                         <Button size="icon" variant="ghost" aria-label="Odstrániť"><Trash2 className="size-4" /></Button>
@@ -821,7 +824,7 @@ function calcWorkMinutes(rows: Attendance[], breaks: Break[]): number {
   return unionMinutes(intervals);
 }
 
-function DailyLog({ userId, isAdmin }: { userId: string; isAdmin: boolean }) {
+function DailyLog({ userId, isAdmin, canEditOthers }: { userId: string; isAdmin: boolean; canEditOthers: boolean }) {
   const qc = useQueryClient();
   const [date, setDate] = useState<string>(format(new Date(), "yyyy-MM-dd"));
   const [selectedPerson, setSelectedPerson] = useState<string>("all");
@@ -1047,11 +1050,13 @@ function DailyLog({ userId, isAdmin }: { userId: string; isAdmin: boolean }) {
                 <div>
                   <Label className="text-xs">Príchod</Label>
                   <ClockEdit initial={toLocal(r.clock_in)}
+                    disabled={!canEditOthers && r.user_id !== userId}
                     onSave={(v) => v && saveTime.mutate({ id: r.id, field: "clock_in", value: v })} />
                 </div>
                 <div>
                   <Label className="text-xs">Odchod</Label>
                   <ClockEdit initial={toLocal(r.clock_out)}
+                    disabled={!canEditOthers && r.user_id !== userId}
                     onSave={(v) => saveTime.mutate({ id: r.id, field: "clock_out", value: v })} />
                 </div>
                 <div className="text-xs flex flex-col justify-center">
@@ -1072,6 +1077,10 @@ function DailyLog({ userId, isAdmin }: { userId: string; isAdmin: boolean }) {
 function AttendancePage() {
   const { data: user } = useCurrentUser();
   const isAdmin = hasRole(user, "admin", "manager");
+  // Meniť cudziu dochádzku (aj brigádnikov) je samostatné právo — manažér ho
+  // má predvolene, dá sa mu však odobrať a prehľad mu pritom ostane.
+  const { can } = usePermissions();
+  const canEditOthers = can("attendance.edit_all");
 
   if (!user) return <div className="p-6">Načítavam…</div>;
 
@@ -1094,10 +1103,10 @@ function AttendancePage() {
           <div className="max-w-md mx-auto"><ClockPanel userId={user.id} /></div>
         </TabsContent>
         <TabsContent value="summary" className="mt-4">
-          <SummarySection isAdmin={isAdmin} currentUserId={user.id} />
+          <SummarySection isAdmin={isAdmin} canEditOthers={canEditOthers} currentUserId={user.id} />
         </TabsContent>
         <TabsContent value="daily" className="mt-4">
-          <DailyLog userId={user.id} isAdmin={isAdmin} />
+          <DailyLog userId={user.id} isAdmin={isAdmin} canEditOthers={canEditOthers} />
         </TabsContent>
       </Tabs>
     </div>
@@ -1109,11 +1118,12 @@ function AttendancePage() {
 void addDays;
 /** Úprava príchodu/odchodu: ukladá sa až po dokončení výberu (ako predtým pri
  *  opustení poľa), nie pri každej zmene. */
-function ClockEdit({ initial, onSave, className, small }: {
+function ClockEdit({ initial, onSave, className, small, disabled }: {
   initial: string;
   onSave: (v: string) => void;
   className?: string;
   small?: boolean;
+  disabled?: boolean;
 }) {
   const [v, setV] = useState(initial);
   useEffect(() => { setV(initial); }, [initial]);
@@ -1123,6 +1133,7 @@ function ClockEdit({ initial, onSave, className, small }: {
       dateClassName={small ? "h-8 text-xs" : undefined}
       timeClassName={small ? "h-8 text-xs" : undefined}
       value={v}
+      disabled={disabled}
       onChange={setV}
       onCommit={(nv) => { if (nv !== initial) onSave(nv); }}
     />

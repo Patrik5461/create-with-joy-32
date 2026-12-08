@@ -16,6 +16,7 @@ export const PERMISSIONS = [
   "maintenance.view",
   "maintenance.edit",
   "attendance.view_all",
+  "attendance.edit_all",
   "chat.access",
   "layouts.view",
   "layouts.edit",
@@ -65,6 +66,7 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
   ]},
   { label: "Dochádzka", items: [
     { key: "attendance.view_all", label: "Vidieť dochádzku všetkých" },
+    { key: "attendance.edit_all", label: "Upravovať dochádzku ostatných (aj brigádnikov)" },
   ]},
   { label: "Chat", items: [
     { key: "chat.access", label: "Prístup do interného chatu" },

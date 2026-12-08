@@ -2294,6 +2294,7 @@ export type Database = {
         | "maintenance.view"
         | "maintenance.edit"
         | "attendance.view_all"
+        | "attendance.edit_all"
         | "chat.access"
         | "layouts.view"
         | "layouts.edit"
@@ -2458,6 +2459,7 @@ export const Constants = {
         "maintenance.view",
         "maintenance.edit",
         "attendance.view_all",
+        "attendance.edit_all",
         "chat.access",
         "layouts.view",
         "layouts.edit",
